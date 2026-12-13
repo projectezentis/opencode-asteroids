@@ -119,6 +119,9 @@ class Asteroid {
 }
 
 // ── Ship ──────────────────────────────────────────────────────────────────────
+const BOOST_DURATION = 5;    // segundos que dura el boost de velocidad
+const BOOST_MULTIPLIER = 2;  // cuánto se multiplican rotación y thrust
+
 class Ship {
   constructor() { this.reset(); }
 
@@ -132,16 +135,28 @@ class Ship {
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
+    this.speedBoost    = 0;
     this.dead          = false;
+    // Descartar Ctrl pulsado fuera del estado 'playing' (muerte/gameover)
+    pressed('ControlLeft');
+    pressed('ControlRight');
   }
 
   update(dt) {
     if (this.dead) return;
     if (this.invincible    > 0) this.invincible    -= dt;
     if (this.shootCooldown > 0) this.shootCooldown -= dt;
+    if (this.speedBoost    > 0) this.speedBoost    -= dt;
 
-    const ROT   = 3.5;   // rad/s
-    const THRUST = 260;  // px/s²
+    // Activar boost con Ctrl (izquierdo o derecho); sin cooldown ni extensión
+    const ctrlLeft = pressed('ControlLeft');
+    const ctrlRight = pressed('ControlRight');
+    const ctrlBoost = ctrlLeft || ctrlRight;
+    if (ctrlBoost && this.speedBoost <= 0) this.speedBoost = BOOST_DURATION;
+    const mult = this.speedBoost > 0 ? BOOST_MULTIPLIER : 1;
+
+    const ROT   = 3.5 * mult;   // rad/s
+    const THRUST = 260 * mult;  // px/s²
     const DRAG   = 0.987;
 
     if (keys['ArrowLeft'])  this.angle -= ROT * dt;
@@ -173,10 +188,12 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const boosting = this.speedBoost > 0;
+
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = boosting ? '#0ff' : '#fff';
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
@@ -189,11 +206,12 @@ class Ship {
     ctx.closePath();
     ctx.stroke();
 
-    // Llama del propulsor
+    // Llama del propulsor (más larga con boost)
     if (this.thrusting && Math.random() > 0.35) {
+      const flame = boosting ? BOOST_MULTIPLIER : 1;
       ctx.beginPath();
       ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - rand(6, 14), 0);
+      ctx.lineTo(-8 - rand(6, 14) * flame, 0);
       ctx.lineTo(-8,  4);
       ctx.strokeStyle = 'rgba(255, 130, 0, 0.85)';
       ctx.stroke();
@@ -381,6 +399,18 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
+  // Indicador de boost de velocidad
+  if (ship.speedBoost > 0) {
+    ctx.fillStyle = '#0ff';
+    ctx.textAlign = 'center';
+    ctx.fillText(`VELOCIDAD ×2  ${ship.speedBoost.toFixed(1)}s`, W / 2, 48);
+    const barW = 120;
+    ctx.strokeStyle = '#0ff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(W / 2 - barW / 2, 54, barW, 5);
+    ctx.fillRect(W / 2 - barW / 2, 54, barW * Math.max(0, ship.speedBoost / BOOST_DURATION), 5);
+    ctx.fillStyle = '#fff';
+  }
 }
 
 function drawOverlay(title, sub) {
